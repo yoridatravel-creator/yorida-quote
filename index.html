@@ -49,6 +49,7 @@ main{max-width:1080px; margin:0 auto; padding:16px 14px 40px; display:flex; flex
 .status{margin-top:12px; font-size:13px; font-weight:700; border-radius:12px; padding:10px 12px; background:#F1F5FC; color:#2A4B7C; display:flex; gap:8px; align-items:center}
 .status.ok{background:var(--green-bg); color:#146B39}
 .status.warn{background:var(--amber-bg); color:#8A5A10}
+.grp-body .math{grid-column:1/-1; font-size:12.5px; font-weight:700; color:#2A4B7C; background:#F1F5FC; border-radius:10px; padding:10px 12px; line-height:1.7}
 .spin{width:15px; height:15px; border-radius:50%; border:2.5px solid #C7D7EE; border-top-color:var(--blue); animation:sp .8s linear infinite; flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
 
@@ -628,14 +629,16 @@ const OCR = (() => {
     if (bags.length) { f.bagChecked = bags[0]; if (bags.length > 1) f.bagCabin = bags[1]; }
 
     /* fare type */
-    let ref = 'partially';
+    let ref = null;
     if (/Non[-\s]*refundable/i.test(joined)) ref = 'non';
     else if (/Partially\s*Refundable/i.test(joined)) ref = 'partially';
     else if (/Refundable/i.test(joined)) ref = 'full';
     const stops = /(\d)\s*Stop/i.exec(joined);
     const oneWay = !/(Round|Return)\s*(Trip|Fare)?/i.test(joined);
-    f.fareTypeAr = (oneWay ? 'ذهاب فقط' : 'ذهاب وعودة') + ' · ' + (ref === 'non' ? 'غير قابل للاسترداد' : ref === 'full' ? 'قابل للاسترداد' : 'قابل للاسترداد جزئياً');
-    f.fareTypeEn = (oneWay ? 'One-way' : 'Round trip') + ' · ' + (ref === 'non' ? 'Non-refundable' : ref === 'full' ? 'Refundable' : 'Partially refundable');
+    const refAr = ref === 'non' ? 'غير قابل للاسترداد' : ref === 'full' ? 'قابل للاسترداد' : ref === 'partially' ? 'قابل للاسترداد جزئياً' : '';
+    const refEn = ref === 'non' ? 'Non-refundable' : ref === 'full' ? 'Refundable' : ref === 'partially' ? 'Partially refundable' : '';
+    f.fareTypeAr = (oneWay ? 'ذهاب فقط' : 'ذهاب وعودة') + (refAr ? ' · ' + refAr : '');
+    f.fareTypeEn = (oneWay ? 'One-way' : 'Round trip') + (refEn ? ' · ' + refEn : '');
 
     /* terminal */
     const term = /Terminal\s*(\d+|[A-Z])/i.exec(joined);
@@ -746,9 +749,14 @@ const UI = (() => {
       { k: 'l2arrAr', l: 'تفاصيل الهبوط — عربي', full: 1 }, { k: 'l2arrEn', l: 'Arrival detail (English)', ltr: 1, full: 1 },
       { k: 'nextDay', l: 'الوصول اليوم التالي', chk: 1 }
     ] },
-    { t: 'الأمتعة والسعر', open: true, f: [
+    { t: 'التسعير', open: true, math: 1, f: [
+      { k: 'portalTotal', l: 'إجمالي البوابة (Total Amount)', ltr: 1 },
+      { k: 'portalMarkup', l: 'هامش البوابة / You Earn — سيبها فاضية لو مفيش', ltr: 1 },
+      { k: 'price', l: 'السعر اللي هيطلع في العرض (عدّله لو عايز)', ltr: 1, full: 1 }
+    ] },
+    { t: 'الأمتعة والعملة', open: true, f: [
       { k: 'bagChecked', l: 'أمتعة مسجلة (كجم)', ltr: 1 }, { k: 'bagCabin', l: 'يد (كجم)', ltr: 1 },
-      { k: 'price', l: 'السعر الإجمالي', ltr: 1 }, { k: 'currencyEn', l: 'العملة بالإنجليزي (SAR)', ltr: 1 },
+      { k: 'currencyEn', l: 'العملة بالإنجليزي (SAR)', ltr: 1 },
       { k: 'currencyAr', l: 'العملة بالعربي', full: 1 },
       { k: 'fareTypeAr', l: 'نوع التذكرة — عربي', full: 1 }, { k: 'fareTypeEn', l: 'Fare type (English)', ltr: 1, full: 1 }
     ] }
@@ -770,10 +778,11 @@ const UI = (() => {
     layoverMin: 245, tripMin: 610, layoverCityAr: 'مسقط', layoverCityEn: 'Muscat',
     nextDay: true, bagChecked: 40, bagCabin: 5,
     fareTypeAr: 'ذهاب فقط · قابل للاسترداد جزئياً', fareTypeEn: 'One-way · Partially refundable',
-    price: '1,600.95', currencyAr: 'ريال سعودي', currencyEn: 'SAR'
+    price: '1,600.95', currencyAr: 'ريال سعودي', currencyEn: 'SAR',
+    portalTotal: '1,600.95', portalMarkup: '78'
   };
 
-  const S = { v: Object.assign({}, DEMO), auto: new Set(), ar: null, en: null, logo: null, busy: false };
+  const S = { v: Object.assign({}, DEMO), auto: new Set(), ar: null, en: null, logo: null, busy: false, priceEdited: false, sawMarkup: false };
 
   const $ = s => document.querySelector(s);
   const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
@@ -813,6 +822,42 @@ const UI = (() => {
     d.nextDayAr = 'وصول اليوم التالي'; d.nextDayEn = 'Arrives next day';
     d.price = fmtMoney(v.price);
     return d;
+  }
+
+  /* ---------- pricing rule ---------- */
+  const numOf = s => {
+    const n = parseFloat(String(s == null ? '' : s).replace(/[\s,]/g, '').replace(/[^\d.]/g, ''));
+    return isFinite(n) ? n : null;
+  };
+  const money2 = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function priceRule() {
+    const total = numOf(S.v.portalTotal);
+    if (total == null || total <= 0) return null;
+    const mk = numOf(S.v.portalMarkup) || 0;
+    if (mk > 0) return { mode: 'markup', total, mk, sell: total };
+    const plus = total + 30;
+    return { mode: 'add', total, plus, sell: Math.ceil(plus / 5 - 1e-9) * 5 };
+  }
+
+  function refreshPricing(opts) {
+    const box = document.getElementById('priceMath');
+    const c = priceRule();
+    if (!c) {
+      if (box) box.textContent = 'اكتب إجمالي البوابة، وأنا أحسب سعر البيع: +30 ريال ويتقرّب لفوق لأقرب 5، إلا لو البوابة فيها هامش فالإجمالي هو سعر البيع.';
+      return;
+    }
+    if (!S.priceEdited || (opts && opts.force)) {
+      S.v.price = c.sell.toFixed(2);
+      const inp = document.getElementById('i_price');
+      if (inp) inp.value = S.v.price;
+    }
+    let txt = c.mode === 'markup'
+      ? 'البوابة فيها هامش ' + money2(c.mk) + ' — إجمالي البوابة ' + money2(c.total) + ' هو سعر البيع، من غير أي إضافة.'
+      : 'إجمالي البوابة ' + money2(c.total) + ' + 30 = ' + money2(c.plus) + ' ← يتقرّب لفوق لأقرب 5 = ' + money2(c.sell) + ' ريال.';
+    if (S.priceEdited) txt += ' السعر النهائي معدّل بإيدك: ' + fmtMoney(S.v.price) + ' ريال.';
+    if (S.sawMarkup && !(numOf(S.v.portalMarkup) > 0)) txt += ' فيه خانة هامش (You Earn) في البوابة: لو فيها رقم اكتبه فوق، وإلا هيتحسب +30.';
+    if (box) box.textContent = txt;
   }
 
   function fmtMoney(raw) {
@@ -858,6 +903,7 @@ const UI = (() => {
         }
         body.appendChild(wrap);
       });
+      if (g.math) { const m = el('div', 'math'); m.id = 'priceMath'; body.appendChild(m); }
       det.appendChild(body); box.appendChild(det);
     });
     box.addEventListener('input', e => {
@@ -865,10 +911,13 @@ const UI = (() => {
       if (!id.startsWith('i_')) return;
       const k = id.slice(2);
       S.v[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+      if (k === 'price') S.priceEdited = true;
+      if (k === 'portalTotal' || k === 'portalMarkup' || k === 'price') refreshPricing();
       render();
     });
+    refreshPricing();
   }
-  const OCR_KEYS = ['fromCityAr', 'fromCityEn', 'fromCode', 'toCityAr', 'toCityEn', 'toCode', 'depDateAr', 'depDateEn', 'arrDateAr', 'arrDateEn',
+  const OCR_KEYS = ['portalTotal', 'portalMarkup', 'l1terminal', 'l2terminal', 'fromCityAr', 'fromCityEn', 'fromCode', 'toCityAr', 'toCityEn', 'toCode', 'depDateAr', 'depDateEn', 'arrDateAr', 'arrDateEn',
     'tripMin', 'l1airAr', 'l1airEn', 'l1code', 'l1carrier', 'l1depTime', 'l1arrTime', 'l1durMin', 'l1depAr', 'l1depEn', 'l1arrAr', 'l1arrEn',
     'l2airAr', 'l2airEn', 'l2code', 'l2carrier', 'l2depTime', 'l2arrTime', 'l2durMin', 'l2depAr', 'l2depEn', 'l2arrAr', 'l2arrEn',
     'layoverMin', 'layoverCityAr', 'layoverCityEn', 'bagChecked', 'bagCabin', 'price', 'fareTypeAr', 'fareTypeEn'];
@@ -928,6 +977,7 @@ const UI = (() => {
       const res = OCR.parse(raw);
       const got = Object.keys(res.fields).filter(k => S.v[k] !== undefined);
       fill(res.fields);
+      if (res.price) { fill({ portalTotal: res.price }); S.priceEdited = false; refreshPricing({ force: true }); }
       const missing = ['fromCode', 'toCode', 'l1depTime', 'l1arrTime', 'price', 'depDateEn'].filter(k => !got.includes(k));
       if (got.length >= 6) {
         status('قريت ' + got.length + ' حقل من الصورة. راجع اللي بالأخضر وعدّل أي حاجة، والباقي (' + (missing.length ? 'زي: ' + missing.slice(0, 3).join(', ') : 'مفيش') + ') لو ناقص اكتبه بإيدك.', 'ok');
@@ -935,6 +985,8 @@ const UI = (() => {
         status('القراءة الأوتوماتيك ما جابتش تفاصيل كفاية من الصورة دي. اكتب البيانات في الخانات تحت — الصورة بتتولد على طول.', 'warn');
       }
       S.lastRaw = raw; window.__RAW = raw;
+      S.sawMarkup = /You\s*Earn|Markup/i.test(raw);
+      if (S.sawMarkup) refreshPricing();
       if (/[?&]demo=1/.test(location.search)) {
         const rest = {};
         OCR_KEYS.forEach(k => { if (!S.v[k] && DEMO[k] !== undefined && DEMO[k] !== '') rest[k] = DEMO[k]; });
