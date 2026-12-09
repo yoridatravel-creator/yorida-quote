@@ -49,6 +49,8 @@ main{max-width:1080px; margin:0 auto; padding:16px 14px 40px; display:flex; flex
 .status{margin-top:12px; font-size:13px; font-weight:700; border-radius:12px; padding:10px 12px; background:#F1F5FC; color:#2A4B7C; display:flex; gap:8px; align-items:center}
 .status.ok{background:var(--green-bg); color:#146B39}
 .status.warn{background:var(--amber-bg); color:#8A5A10}
+.grp-body .usecalc{grid-column:1/-1; justify-self:start; font:inherit; font-size:12.5px; font-weight:800; color:#fff; background:var(--blue); border:0; border-radius:10px; padding:9px 14px; cursor:pointer}
+.grp-body .usecalc[hidden]{display:none}
 .grp-body .math{grid-column:1/-1; font-size:12.5px; font-weight:700; color:#2A4B7C; background:#F1F5FC; border-radius:10px; padding:10px 12px; line-height:1.7}
 .spin{width:15px; height:15px; border-radius:50%; border:2.5px solid #C7D7EE; border-top-color:var(--blue); animation:sp .8s linear infinite; flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -483,6 +485,44 @@ const OCR = (() => {
     'royal jordanian': 'الملكية الأردنية', 'srilankan': 'السريلانكية', 'air cairo': 'إير كايرو',
     'alexandria airlines': 'الإسكندرية للطيران', 'air astana': 'إير أستانا', 'us-bangla': 'يو إس بنجلا'
   };
+  /* airline by IATA flight-code prefix: [English name, Arabic name, carrier line] */
+  const AIRLINES = {
+    XY: ['flynas', 'طيران ناس', 'FLYNAS'],
+    OV: ['Salam Air', 'طيران السلام', 'SALAM AIR'],
+    SV: ['Saudia', 'الخطوط السعودية', 'SAUDIA'],
+    F3: ['flyadeal', 'فلاي أديل', 'FLYADEAL'],
+    G9: ['Air Arabia', 'العربية للطيران', 'AIR ARABIA'],
+    E5: ['Air Arabia Egypt', 'العربية للطيران مصر', 'AIR ARABIA EGYPT'],
+    MS: ['EgyptAir', 'مصر للطيران', 'EGYPTAIR'],
+    NP: ['Nile Air', 'النيل للطيران', 'NILE AIR'],
+    SM: ['Air Cairo', 'إير كايرو', 'AIR CAIRO'],
+    J9: ['Jazeera Airways', 'طيران الجزيرة', 'JAZEERA AIRWAYS'],
+    KU: ['Kuwait Airways', 'الخطوط الكويتية', 'KUWAIT AIRWAYS'],
+    GF: ['Gulf Air', 'طيران الخليج', 'GULF AIR'],
+    QR: ['Qatar Airways', 'القطرية', 'QATAR AIRWAYS'],
+    EK: ['Emirates', 'طيران الإمارات', 'EMIRATES'],
+    EY: ['Etihad Airways', 'الاتحاد للطيران', 'ETIHAD AIRWAYS'],
+    WY: ['Oman Air', 'الطيران العماني', 'OMAN AIR'],
+    RJ: ['Royal Jordanian', 'الملكية الأردنية', 'ROYAL JORDANIAN'],
+    TK: ['Turkish Airlines', 'التركية', 'TURKISH AIRLINES'],
+    UL: ['SriLankan Airlines', 'السريلانكية', 'SRILANKAN AIRLINES'],
+    AI: ['Air India', 'إير إنديا', 'AIR INDIA'],
+    FZ: ['flydubai', 'فلاي دبي', 'FLYDUBAI'],
+    KC: ['Air Astana', 'إير أستانا', 'AIR ASTANA'],
+    BS: ['US-Bangla Airlines', 'يو إس بنجلا', 'US-BANGLA']
+  };
+  /* how each recognised carrier is written on the quote */
+  const CARRIER_EN = {
+    'flynas': 'flynas', 'salam air': 'Salam Air', 'saudia': 'Saudia', 'flyadeal': 'flyadeal',
+    'air arabia': 'Air Arabia', 'egyptair': 'EgyptAir', 'flydubai': 'flydubai',
+    'qatar airways': 'Qatar Airways', 'emirates': 'Emirates', 'etihad': 'Etihad Airways',
+    'turkish airlines': 'Turkish Airlines', 'indigo': 'IndiGo', 'air india': 'Air India',
+    'oman air': 'Oman Air', 'jazeera': 'Jazeera Airways', 'gulf air': 'Gulf Air',
+    'kuwait airways': 'Kuwait Airways', 'royal jordanian': 'Royal Jordanian',
+    'srilankan': 'SriLankan Airlines', 'air cairo': 'Air Cairo',
+    'alexandria airlines': 'Alexandria Airlines', 'air astana': 'Air Astana',
+    'us-bangla': 'US-Bangla Airlines'
+  };
   const AR_M = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   const AR_D = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const EN_M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -568,7 +608,7 @@ const OCR = (() => {
 
     /* flight numbers */
     const fl = [];
-    const reFl = /\b([A-Z]{2})\s?[-\s]?\s?(\d{2,4})\b/g;
+    const reFl = /\b([A-Z]{2})\s*[-–—−]?\s*(\d{2,4})\b/g;
     while ((m = reFl.exec(joined))) {
       const s = m[1] + '-' + m[2];
       if (!/^(KG|HR|MN|AM|PM|NO|OF|TO|AT|IN)$/.test(m[1]) && !fl.includes(s)) fl.push(s);
@@ -576,18 +616,48 @@ const OCR = (() => {
     if (fl.length) f.l1code = fl[0];
     if (fl.length > 1) f.l2code = fl[1];
 
+    /* a carrier we know, named anywhere in the text, beats the logo scribble */
+    let knownCarrier = false;
+    const hits = [];
+    Object.keys(CARRIERS).forEach(k => {
+      const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const mm = new RegExp('(^|[^A-Za-z])' + esc + '([^A-Za-z]|$)', 'i').exec(joined);
+      if (mm) hits.push({ k, at: mm.index });
+    });
+    hits.sort((a, b) => a.at - b.at);
+    if (hits.length) {
+      const en = k => CARRIER_EN[k] || k.replace(/\b\w/g, ch => ch.toUpperCase());
+      const first = hits[0].k;
+      const second = (hits.filter(h => h.k !== first)[0] || {}).k || first;
+      f.l1airEn = en(first); f.l1airAr = CARRIERS[first]; f.l1carrier = en(first).toUpperCase();
+      f.l2airEn = en(second); f.l2airAr = CARRIERS[second]; f.l2carrier = en(second).toUpperCase();
+      knownCarrier = true;
+    }
+
     /* airline name */
     let airLine = null;
     const airM = /([A-Z][A-Za-z&.\-]*(?:\s+[A-Z][A-Za-z&.\-]*){0,2})\s{2,}\d{1,2}[:.]\d{2}/.exec(joined);
     if (airM) airLine = airM[1].trim();
     if (!airLine) airLine = lines.find(s => /^[A-Z][A-Za-z&.\- ]{3,28}$/.test(s) && !/^(Total|Markup|Calculate|Fare|Rules|Reset|Adult|Cabin|Check|Base|Taxes|Net)/i.test(s));
-    if (airLine) {
+    if (airLine && !knownCarrier) {
       const en = airLine.trim();
       f.l1airEn = en; f.l2airEn = en;
       const key = en.toLowerCase().replace(/\s+/g, ' ');
       const found = CARRIERS[key] || Object.keys(CARRIERS).filter(k => key.includes(k)).map(k => CARRIERS[k])[0];
       f.l1airAr = f.l2airAr = found || en;
       f.l1carrier = f.l2carrier = en.toUpperCase();
+    }
+
+    /* the flight code is the reliable signal: trust its prefix over the logo text.
+       An unknown prefix leaves the airline field alone rather than guessing. */
+    if (fl.length) {
+      const byCode = c => AIRLINES[(c || '').split('-')[0]];
+      const a1 = byCode(fl[0]);
+      if (a1) { f.l1airEn = a1[0]; f.l1airAr = a1[1]; f.l1carrier = a1[2]; }
+      if (fl.length > 1) {
+        const a2 = byCode(fl[1]);
+        if (a2) { f.l2airEn = a2[0]; f.l2airAr = a2[1]; f.l2carrier = a2[2]; }
+      }
     }
 
     /* dates */
@@ -852,12 +922,19 @@ const UI = (() => {
       const inp = document.getElementById('i_price');
       if (inp) inp.value = S.v.price;
     }
-    let txt = c.mode === 'markup'
+    const ruleTxt = c.mode === 'markup'
       ? 'البوابة فيها هامش ' + money2(c.mk) + ' — إجمالي البوابة ' + money2(c.total) + ' هو سعر البيع، من غير أي إضافة.'
       : 'إجمالي البوابة ' + money2(c.total) + ' + 30 = ' + money2(c.plus) + ' ← يتقرّب لفوق لأقرب 5 = ' + money2(c.sell) + ' ريال.';
-    if (S.priceEdited) txt += ' السعر النهائي معدّل بإيدك: ' + fmtMoney(S.v.price) + ' ريال.';
+    let txt = S.priceEdited
+      ? 'السعر اللي في الخانة معدّل بإيدك: ' + fmtMoney(S.v.price) + ' ريال — مش السعر اللي القاعدة طلعته (' + money2(c.sell) + '). ' + ruleTxt
+      : ruleTxt;
     if (S.sawMarkup && !(numOf(S.v.portalMarkup) > 0)) txt += ' فيه خانة هامش (You Earn) في البوابة: لو فيها رقم اكتبه فوق، وإلا هيتحسب +30.';
     if (box) box.textContent = txt;
+    const useBtn = document.getElementById('useCalc');
+    if (useBtn) {
+      useBtn.hidden = !S.priceEdited;
+      useBtn.textContent = 'استخدم السعر المحسوب (' + money2(c.sell) + ')';
+    }
   }
 
   function fmtMoney(raw) {
@@ -903,7 +980,10 @@ const UI = (() => {
         }
         body.appendChild(wrap);
       });
-      if (g.math) { const m = el('div', 'math'); m.id = 'priceMath'; body.appendChild(m); }
+      if (g.math) {
+        const m = el('div', 'math'); m.id = 'priceMath'; body.appendChild(m);
+        const b = el('button', 'usecalc', 'استخدم السعر المحسوب'); b.id = 'useCalc'; b.type = 'button'; b.hidden = true; body.appendChild(b);
+      }
       det.appendChild(body); box.appendChild(det);
     });
     box.addEventListener('input', e => {
@@ -911,10 +991,12 @@ const UI = (() => {
       if (!id.startsWith('i_')) return;
       const k = id.slice(2);
       S.v[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-      if (k === 'price') S.priceEdited = true;
+      if (k === 'price') S.priceEdited = String(S.v.price).trim() !== '';
       if (k === 'portalTotal' || k === 'portalMarkup' || k === 'price') refreshPricing();
       render();
     });
+    const useBtn = document.getElementById('useCalc');
+    if (useBtn) useBtn.addEventListener('click', () => { S.priceEdited = false; refreshPricing({ force: true }); render(); });
     refreshPricing();
   }
   const OCR_KEYS = ['portalTotal', 'portalMarkup', 'l1terminal', 'l2terminal', 'fromCityAr', 'fromCityEn', 'fromCode', 'toCityAr', 'toCityEn', 'toCode', 'depDateAr', 'depDateEn', 'arrDateAr', 'arrDateEn',
