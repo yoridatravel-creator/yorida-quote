@@ -906,7 +906,7 @@ const UI = (() => {
     if (total == null || total <= 0) return null;
     const mk = numOf(S.v.portalMarkup) || 0;
     if (mk > 0) return { mode: 'markup', total, mk, sell: total };
-    const plus = total + 30;
+    const plus = total + 60;
     return { mode: 'add', total, plus, sell: Math.ceil(plus / 5 - 1e-9) * 5 };
   }
 
@@ -914,7 +914,7 @@ const UI = (() => {
     const box = document.getElementById('priceMath');
     const c = priceRule();
     if (!c) {
-      if (box) box.textContent = 'اكتب إجمالي البوابة، وأنا أحسب سعر البيع: +30 ريال ويتقرّب لفوق لأقرب 5، إلا لو البوابة فيها هامش فالإجمالي هو سعر البيع.';
+      if (box) box.textContent = 'اكتب إجمالي البوابة، وأنا أحسب سعر البيع: +60 ريال لكل راكب ويتقرّب لفوق لأقرب 5، إلا لو البوابة فيها هامش فالإجمالي هو سعر البيع.';
       return;
     }
     if (!S.priceEdited || (opts && opts.force)) {
@@ -924,11 +924,11 @@ const UI = (() => {
     }
     const ruleTxt = c.mode === 'markup'
       ? 'البوابة فيها هامش ' + money2(c.mk) + ' — إجمالي البوابة ' + money2(c.total) + ' هو سعر البيع، من غير أي إضافة.'
-      : 'إجمالي البوابة ' + money2(c.total) + ' + 30 = ' + money2(c.plus) + ' ← يتقرّب لفوق لأقرب 5 = ' + money2(c.sell) + ' ريال.';
+      : 'إجمالي البوابة ' + money2(c.total) + ' + 60 لكل راكب = ' + money2(c.plus) + ' ← يتقرّب لفوق لأقرب 5 = ' + money2(c.sell) + ' ريال.';
     let txt = S.priceEdited
       ? 'السعر اللي في الخانة معدّل بإيدك: ' + fmtMoney(S.v.price) + ' ريال — مش السعر اللي القاعدة طلعته (' + money2(c.sell) + '). ' + ruleTxt
       : ruleTxt;
-    if (S.sawMarkup && !(numOf(S.v.portalMarkup) > 0)) txt += ' فيه خانة هامش (You Earn) في البوابة: لو فيها رقم اكتبه فوق، وإلا هيتحسب +30.';
+    if (S.sawMarkup && !(numOf(S.v.portalMarkup) > 0)) txt += ' فيه خانة هامش (You Earn) في البوابة: لو فيها رقم اكتبه فوق، وإلا هيتحسب +60.';
     if (box) box.textContent = txt;
     const useBtn = document.getElementById('useCalc');
     if (useBtn) {
