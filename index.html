@@ -822,7 +822,8 @@ const UI = (() => {
     { t: 'التسعير', open: true, math: 1, f: [
       { k: 'portalTotal', l: 'إجمالي البوابة (Total Amount)', ltr: 1 },
       { k: 'portalMarkup', l: 'هامش البوابة / You Earn — سيبها فاضية لو مفيش', ltr: 1 },
-      { k: 'price', l: 'السعر اللي هيطلع في العرض (عدّله لو عايز)', ltr: 1, full: 1 }
+      { k: 'pax', l: 'عدد الركاب في البوابة (إجمالي البوابة لكل الركاب)', ltr: 1 },
+      { k: 'price', l: 'سعر الراكب اللي هيطلع في العرض (عدّله لو عايز)', ltr: 1, full: 1 }
     ] },
     { t: 'الأمتعة والعملة', open: true, f: [
       { k: 'bagChecked', l: 'أمتعة مسجلة (كجم)', ltr: 1 }, { k: 'bagCabin', l: 'يد (كجم)', ltr: 1 },
@@ -849,7 +850,7 @@ const UI = (() => {
     nextDay: true, bagChecked: 40, bagCabin: 5,
     fareTypeAr: 'ذهاب فقط · قابل للاسترداد جزئياً', fareTypeEn: 'One-way · Partially refundable',
     price: '1,600.95', currencyAr: 'ريال سعودي', currencyEn: 'SAR',
-    portalTotal: '1,600.95', portalMarkup: '78'
+    portalTotal: '1,600.95', portalMarkup: '78', pax: '1'
   };
 
   const S = { v: Object.assign({}, DEMO), auto: new Set(), ar: null, en: null, logo: null, busy: false, priceEdited: false, sawMarkup: false };
@@ -901,13 +902,21 @@ const UI = (() => {
   };
   const money2 = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+  function paxCount() {
+    const n = parseInt(String(S.v.pax == null ? '' : S.v.pax).replace(/[^\d]/g, ''), 10);
+    return (isFinite(n) && n > 0) ? n : 1;
+  }
+
   function priceRule() {
     const total = numOf(S.v.portalTotal);
     if (total == null || total <= 0) return null;
+    const pax = paxCount();
     const mk = numOf(S.v.portalMarkup) || 0;
-    if (mk > 0) return { mode: 'markup', total, mk, sell: total };
-    const plus = total + 60;
-    return { mode: 'add', total, plus, sell: Math.ceil(plus / 5 - 1e-9) * 5 };
+    if (mk > 0) return { mode: 'markup', total, mk, pax, sell: total };
+    const per = total / pax;
+    const plus = per + 60;
+    const perSell = Math.ceil(plus / 5 - 1e-9) * 5;
+    return { mode: 'add', total, pax, per, plus, perSell, sell: perSell, bookingTotal: perSell * pax };
   }
 
   function refreshPricing(opts) {
@@ -924,11 +933,14 @@ const UI = (() => {
     }
     const ruleTxt = c.mode === 'markup'
       ? 'البوابة فيها هامش ' + money2(c.mk) + ' — إجمالي البوابة ' + money2(c.total) + ' هو سعر البيع، من غير أي إضافة.'
-      : 'إجمالي البوابة ' + money2(c.total) + ' + 60 لكل راكب = ' + money2(c.plus) + ' ← يتقرّب لفوق لأقرب 5 = ' + money2(c.sell) + ' ريال.';
+        + (c.pax > 1 ? ' (ده إجمالي الحجز كله؛ وضع الهامش مش بيقسم على عدد الركاب.)' : '')
+      : (c.pax > 1
+        ? 'إجمالي البوابة ' + money2(c.total) + ' ÷ ' + c.pax + ' راكب = ' + money2(c.per) + ' للراكب + 60 لكل راكب = ' + money2(c.plus) + ' ← يتقرّب لفوق لأقرب 5 = ' + money2(c.perSell) + ' ريال للراكب (× ' + c.pax + ' = ' + money2(c.bookingTotal) + ' ريال للحجز كله).'
+        : 'إجمالي البوابة ' + money2(c.total) + ' + 60 لكل راكب = ' + money2(c.plus) + ' ← يتقرّب لفوق لأقرب 5 = ' + money2(c.sell) + ' ريال.');
     let txt = S.priceEdited
       ? 'السعر اللي في الخانة معدّل بإيدك: ' + fmtMoney(S.v.price) + ' ريال — مش السعر اللي القاعدة طلعته (' + money2(c.sell) + '). ' + ruleTxt
       : ruleTxt;
-    if (S.sawMarkup && !(numOf(S.v.portalMarkup) > 0)) txt += ' فيه خانة هامش (You Earn) في البوابة: لو فيها رقم اكتبه فوق، وإلا هيتحسب +60.';
+    if (S.sawMarkup && !(numOf(S.v.portalMarkup) > 0)) txt += ' فيه خانة هامش (You Earn) في البوابة: لو فيها رقم اكتبه فوق، وإلا هيتحسب +60 لكل راكب.';
     if (box) box.textContent = txt;
     const useBtn = document.getElementById('useCalc');
     if (useBtn) {
@@ -992,7 +1004,7 @@ const UI = (() => {
       const k = id.slice(2);
       S.v[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
       if (k === 'price') S.priceEdited = String(S.v.price).trim() !== '';
-      if (k === 'portalTotal' || k === 'portalMarkup' || k === 'price') refreshPricing();
+      if (k === 'portalTotal' || k === 'portalMarkup' || k === 'pax' || k === 'price') refreshPricing();
       render();
     });
     const useBtn = document.getElementById('useCalc');
